@@ -33,6 +33,11 @@ jobs:
           cp index.html _site/
           cp vyomdrishti_ui.html _site/
           cp .nojekyll _site/
+          cp -r assets _site/
+          cp -r data _site/
+          mkdir -p _site/models
+          cp models/best.onnx _site/models/
+          cp models/hand_landmarker.task _site/models/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
