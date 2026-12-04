@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vyom Drishti — Mission Control · Astra_Mind</title>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+  <!-- ═══ TOP NAVIGATION ══════════════════════════════════════════════════ -->
+  <header class="topnav">
+    <div class="topnav-brand">
+      <div class="topnav-logo">VD</div>
+      <div>
+        <div class="topnav-title">Vyom Drishti</div>
+        <div class="topnav-subtitle">Mission Control · Astra_Mind</div>
+      </div>
+    </div>
+
+    <nav class="topnav-pills">
+      <button class="nav-pill active" data-view="dashboard">
+        <i class="ph ph-squares-four"></i> Dashboard
+      </button>
+      <button class="nav-pill" data-view="set-mission">
+        <i class="ph ph-list-checks"></i> Set Mission
+      </button>
+      <button class="nav-pill" data-view="calibration">
+        <i class="ph ph-crosshair"></i> Calibration
+      </button>
+      <button class="nav-pill" data-view="hardware">
+        <i class="ph ph-cpu"></i> Hardware
+      </button>
+    </nav>
+
+    <div class="topnav-dataset-links">
+      <a class="nav-dataset-btn nav-dataset-object" href="https://github.com/sanketpurigoswami/sih_174/tree/main/yolo_dataset" target="_blank" rel="noopener noreferrer" title="View Custom YOLOv11 Object Detection Dataset">
+        <i class="ph ph-database"></i>
+        <span>Object Dataset</span>
+        <i class="ph ph-arrow-up-right nav-ext-icon"></i>
+      </a>
+      <a class="nav-dataset-btn nav-dataset-har" href="https://github.com/sanketpurigoswami/sih_174/tree/main/har_model" target="_blank" rel="noopener noreferrer" title="View HAR Training Data, Splits & Metrics">
+        <i class="ph ph-brain"></i>
+        <span>HAR Training Data</span>
+        <i class="ph ph-arrow-up-right nav-ext-icon"></i>
+      </a>
+    </div>
+
+    <div class="topnav-right">
+      <div class="source-pill" title="Active Optical Input">
+        <span class="source-dot live"></span>
+        <span id="topnav-source-label">Browser Webcam</span>
+      </div>
+      <div class="system-pill" id="system-pill">
+        <span class="dot"></span>
+        <span id="system-label">SYSTEM NOMINAL</span>
+      </div>
+      <div class="avatar" title="Team Astra_Mind">A</div>
+    </div>
+  </header>
+
+  <!-- ═══ VIEW 1: DASHBOARD ═══════════════════════════════════════════════ -->
+  <main id="view-dashboard" class="view active">
+    <div class="main-layout">
+
+      <!-- LEFT COLUMN: Experiment Catalog -->
+      <aside class="catalog-col">
+        <div class="panel catalog-panel">
+          <div class="panel-header">
+            <span class="panel-title">Experiment Catalog</span>
+            <span class="catalog-count-badge" id="catalog-count-badge">0</span>
+          </div>
+          <div class="catalog-list" id="catalog-list"></div>
+          <button class="btn btn-accent btn-sm btn-add-script" id="btn-add-script">
+            <span class="btn-icon"><i class="ph ph-plus"></i></span> Script
+          </button>
+        </div>
+      </aside>
+
+      <!-- CENTER COLUMN: Protocol Steps + Execution Timeline -->
+      <section class="center-col">
+        <!-- Protocol Steps Panel -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <div class="panel-title" id="experiment-title">Select an Experiment</div>
+              <div class="panel-subtitle" id="experiment-meta">Choose a phase from the catalog</div>
+            </div>
+            <div class="experiment-actions-quick" id="quick-overrides" style="display:none;">
+              <button class="btn btn-xs btn-outline" id="btn-pass-step" title="Manually mark current step verified">
+                <i class="ph ph-check"></i> Pass Step
+              </button>
+              <button class="btn btn-xs btn-danger-outline" id="btn-skip-step" title="Manually skip current step">
+                <i class="ph ph-skip-forward"></i> Skip Step
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-body">
+            <div class="step-list" id="step-list">
+              <div class="empty-state">
+                <span class="empty-state-icon"><i class="ph ph-clipboard-text"></i></span>
+                <span>Select an experiment phase to view protocol steps.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mission-actions" style="gap: 10px;">
+            <button class="btn btn-accent" id="btn-start-mission" disabled>
+              <span class="btn-icon"><i class="ph ph-play"></i></span> Start Mission
+            </button>
+            <button class="btn btn-danger-outline" id="btn-reset-mission">
+              <span class="btn-icon"><i class="ph ph-arrow-counter-clockwise"></i></span> Reset
+            </button>
+          </div>
+
+          <div class="inline-confirm" id="reset-confirm" style="margin: 0 16px 16px;">
+            <span class="inline-confirm-text">Mission is currently active. Abort and reset progress?</span>
+            <button class="btn btn-xs btn-danger-outline" id="btn-reset-confirm-yes">Confirm Reset</button>
+            <button class="btn btn-xs btn-outline" id="btn-reset-confirm-no">Cancel</button>
+          </div>
+        </div>
+
+        <!-- Execution Timeline Panel -->
+        <div class="panel timeline-panel">
+          <div class="panel-header">
+            <span class="panel-title">Execution Telemetry Log</span>
+            <div class="experiment-actions-quick">
+              <button class="btn btn-xs btn-outline" id="btn-clear-timeline" title="Clear local timeline view">
+                <i class="ph ph-trash"></i> Clear
+              </button>
+              <button class="btn btn-xs btn-outline" id="btn-download-json" title="Export log as JSON">
+                <i class="ph ph-file-code"></i> JSON
+              </button>
+              <button class="btn btn-xs btn-outline" id="btn-download-csv" title="Export log as CSV">
+                <i class="ph ph-file-csv"></i> CSV
+              </button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <table class="timeline-table">
+              <thead>
+                <tr>
+                  <th>Phase</th>
+                  <th>Step</th>
+                  <th>Label</th>
+                  <th>Status</th>
+                  <th>Accuracy</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody id="timeline-body"></tbody>
+            </table>
+            <div class="empty-state" id="timeline-empty">
+              <span class="empty-state-icon"><i class="ph ph-clock-clockwise"></i></span>
+              <span>No protocol steps logged yet. Start a mission to record telemetry.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Optical Feed + Live Telemetry + Voice Alerts -->
+      <aside class="right-col">
+        <!-- Optical Feed Panel -->
+        <div class="panel video-panel">
+          <div class="panel-header video-panel-header">
+            <span class="panel-title">Optical Feed</span>
+            <div class="video-toolbar-compact">
+              <select class="source-select" id="video-source-select" title="Select Optical Source">
+                <option value="browser:webcam">Browser Webcam</option>
+              </select>
+              <button class="btn-icon-btn active" id="btn-toggle-overlay" title="Toggle AI HUD Overlay">
+                <i class="ph ph-bounding-box"></i>
+              </button>
+              <button class="btn-icon-btn" id="btn-snapshot" title="Capture Snapshot">
+                <i class="ph ph-camera"></i>
+              </button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="video-container">
+              <video id="browser-webcam-video" autoplay playsinline muted style="display:none;"></video>
+              <canvas id="browser-overlay-canvas" class="video-overlay-canvas" style="display:none;"></canvas>
+              <canvas id="browser-capture-canvas" style="display:none;"></canvas>
+              <img id="video-feed" src="/video_feed" alt="Live Payload Camera Feed" />
+              <div class="rec-badge" id="rec-badge">
+                <span class="rec-dot"></span> REC
+              </div>
+              <div class="fps-badge"><span id="fps-val">0</span> FPS</div>
+              <div class="camera-perm-banner" id="camera-perm-banner" style="display:none;">
+                <div class="perm-icon"><i class="ph ph-video-camera-slash"></i></div>
+                <div class="perm-title">Camera Access Needed</div>
+                <div class="perm-desc">Allow browser camera access or pick a server camera / video file from the dropdown above.</div>
+                <button class="btn btn-accent btn-sm" id="btn-request-cam-perm">
+                  <i class="ph ph-video-camera"></i> Grant Camera Access
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Telemetry Panel -->
+        <div class="telemetry-panel">
+          <div class="panel-header">
+            <span class="panel-title">Live HAR Telemetry</span>
+            <span class="hud-status-badge idle" id="hud-action-badge">IDLE</span>
+          </div>
+          <div class="telemetry-body">
+            <div class="telemetry-grid">
+              <div class="telem-item">
+                <span class="telem-label">Grasp State</span>
+                <span class="telem-value" id="telem-grasp">OPEN</span>
+              </div>
+              <div class="telem-item">
+                <span class="telem-label">Hand Overlap</span>
+                <span class="telem-value" id="telem-overlap">0.0%</span>
+              </div>
+              <div class="telem-item">
+                <span class="telem-label">Hands Tracked</span>
+                <span class="telem-value" id="telem-hands">0</span>
+              </div>
+              <div class="telem-item">
+                <span class="telem-label">Target Zone</span>
+                <span class="telem-value" id="telem-surface">—</span>
+              </div>
+            </div>
+
+            <div class="inspection-timer-box" id="inspection-timer-box">
+              <div class="inspection-timer-header">
+                <span class="timer-title"><i class="ph ph-timer"></i> Inspection Hold</span>
+                <span class="timer-clock" id="telem-timer-val">0.0 / 5.0 s</span>
+              </div>
+              <div class="timer-progress-track">
+                <div class="timer-progress-fill" id="telem-timer-fill" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div class="objects-radar-box">
+              <div class="radar-label">Detected Payload Objects</div>
+              <div class="radar-chips" id="radar-chips">
+                <span class="chip chip-dim">No payload objects in view</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Voice Alerts Toggle Panel -->
+        <div class="panel alerts-panel">
+          <div class="panel-body">
+            <span class="alerts-label">
+              <span class="icon"><i class="ph ph-speaker-high"></i></span>
+              <span>Voice Protocol Alerts</span>
+            </span>
+            <label class="toggle" title="Toggle Web Speech voice alerts">
+              <input type="checkbox" id="voice-toggle-input" checked />
+              <span class="toggle-track"></span>
+              <span class="toggle-thumb"></span>
+            </label>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </main>
+
+  <!-- ═══ VIEW 2: SET MISSION ═════════════════════════════════════════════ -->
+  <section id="view-set-mission" class="view">
+    <div class="view-placeholder" style="max-width: 1100px;">
+      <h2>Set Mission Protocol</h2>
+      <p>Select an experiment sequence and inspect every expected object, action, and target zone before execution.</p>
+      <div class="set-mission-layout">
+        <div style="flex: 1; min-width: 280px;">
+          <div class="experiment-reorder-list" id="reorder-list"></div>
+          <div style="margin-top: 16px;">
+            <button class="btn btn-accent" id="btn-set-active" disabled>
+              <span class="btn-icon"><i class="ph ph-check-circle"></i></span> Activate Selected Protocol
+            </button>
+          </div>
+        </div>
+        <div class="panel" style="flex: 1.4; min-width: 320px;">
+          <div class="panel-header">
+            <span class="panel-title">Protocol Step Inspector</span>
+          </div>
+          <div class="panel-body" id="protocol-step-inspector">
+            <div class="empty-state">Select a protocol on the left to inspect its steps.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ VIEW 3: CALIBRATION ═════════════════════════════════════════════ -->
+  <section id="view-calibration" class="view">
+    <div class="view-placeholder" style="max-width: 1000px;">
+      <h2>Optical Calibration &amp; Diagnostics</h2>
+      <p>Verify fixed-payload camera feed alignment, inference latency, and compute device readiness.</p>
+      <div class="calibration-grid">
+        <div class="calibration-feed">
+          <img src="/video_feed" alt="Calibration Camera Feed" />
+        </div>
+        <div class="calibration-info">
+          <div class="calibration-stat">
+            <div class="calibration-stat-label">Active Optical Source</div>
+            <div class="calibration-stat-value" id="cal-source-name">—</div>
+          </div>
+          <div class="calibration-stat">
+            <div class="calibration-stat-label">Frame Resolution</div>
+            <div class="calibration-stat-value" id="cal-resolution">—</div>
+          </div>
+          <div class="calibration-stat">
+            <div class="calibration-stat-label">Stream Rate</div>
+            <div class="calibration-stat-value" id="cal-fps">—</div>
+          </div>
+          <div class="calibration-stat">
+            <div class="calibration-stat-label">Compute Device</div>
+            <div class="calibration-stat-value" id="cal-compute-device">—</div>
+          </div>
+          <div class="calibration-stat">
+            <div class="calibration-stat-label">Detector Model</div>
+            <div class="calibration-stat-value" id="cal-yolo-status">—</div>
+          </div>
+          <button class="btn btn-accent" id="btn-run-calibration">
+            <span class="btn-icon"><i class="ph ph-lightning"></i></span> Run Diagnostics Check
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ VIEW 4: HARDWARE ════════════════════════════════════════════════ -->
+  <section id="view-hardware" class="view">
+    <div class="view-placeholder" style="max-width: 900px;">
+      <h2>On-Board Hardware &amp; Subsystem Status</h2>
+      <p>Live readiness of edge vision models, hand tracking, SQLite telemetry storage, and Socket.IO transport.</p>
+      <div class="hw-list" id="hw-list"></div>
+    </div>
+  </section>
+
+  <!-- ═══ MODAL: ADD / UPLOAD EXPERIMENT SCRIPT ═══════════════════════════ -->
+  <div class="modal-overlay" id="modal-add-script">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Add Experiment Protocol Script</h2>
+        <button class="modal-close" id="modal-close" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="file-upload-area" id="file-upload-area">
+          <input type="file" id="script-file-input" accept=".json" />
+          <div class="file-upload-text">
+            <i class="ph ph-upload-simple" style="font-size:20px;display:block;margin-bottom:4px;"></i>
+            Click or drag &amp; drop a <code>.json</code> experiment script here
+          </div>
+        </div>
+        <div class="form-group">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label class="form-label" for="script-textarea" style="margin-bottom:0;">Protocol JSON Definition</label>
+            <button class="btn btn-xs btn-outline" id="btn-insert-template" type="button">Insert Template</button>
+          </div>
+          <textarea class="form-textarea" id="script-textarea" placeholder='{"id":"phase-8","name":"Phase 8 — Custom","steps":[...]}'></textarea>
+          <div class="form-error" id="script-error"></div>
+          <div class="form-hint">Required keys: <code>id</code>, <code>name</code>, and <code>steps</code> (each with <code>id</code>, <code>label</code>, <code>expected_object</code>, <code>expected_action</code>).</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-outline" id="btn-modal-cancel" type="button">Cancel</button>
+        <button class="btn btn-sm btn-accent" id="btn-modal-submit" type="button">Save Protocol</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TOAST CONTAINER ═════════════════════════════════════════════════ -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 """
-storage.py — SQLite persistence for VIGIL mission logs + experiment scripts.
+storage.py — SQLite persistence for Vyom Drishti mission logs + experiment scripts.
 
 Tables:
   experiments  – JSON blobs of experiment phase scripts
@@ -13,7 +13,7 @@ import os
 import threading
 from datetime import datetime, timezone
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "vigil.db")
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "vyom_drishti.db")
 SEED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "experiments.json")
 
 _local = threading.local()

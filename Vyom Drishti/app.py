@@ -1,5 +1,5 @@
 """
-app.py — Flask + Flask-SocketIO Application for VIGIL Mission Control.
+app.py — Flask + Flask-SocketIO Application for Vyom Drishti Mission Control.
 
 Serves:
   - Dashboard Single-Page Web Application.
@@ -15,11 +15,11 @@ import os
 import sys
 from datetime import datetime, timezone
 
-# Ensure project root and vigil directory are importable
-_VIGIL_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(_VIGIL_DIR)
-if _VIGIL_DIR not in sys.path:
-    sys.path.insert(0, _VIGIL_DIR)
+# Ensure project root and Vyom Drishti directory are importable
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+_PROJECT_ROOT = os.path.dirname(_APP_DIR)
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
@@ -33,7 +33,7 @@ from video import VideoStream
 # ── App Setup ────────────────────────────────────────────────────────────────
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "vigil-mission-control-key-2026"
+app.config["SECRET_KEY"] = "vyom-drishti-mission-control-key-2026"
 
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
@@ -181,11 +181,25 @@ def api_process_frame():
             analysis = detector.process_external_frame(img)
             return jsonify({
                 "ok": True,
+                "frame_width": analysis["frame_width"],
+                "frame_height": analysis["frame_height"],
                 "action": analysis["action"],
                 "grasp_active": analysis["grasp_active"],
                 "bbox_overlap": round(analysis["bbox_overlap"] * 100, 1),
                 "target_surface": analysis["target_surface"],
                 "hands_count": analysis["hands_count"],
+                "detections": [
+                    {
+                        "name": d.name,
+                        "class_id": d.class_id,
+                        "confidence": round(d.confidence * 100, 1),
+                        "box": list(d.box),
+                        "center": [round(d.center[0]), round(d.center[1])],
+                    }
+                    for d in analysis.get("detections", [])
+                ],
+                "hands": analysis.get("hand_landmarks_px", []),
+                "contact_lines": analysis.get("contact_lines", []),
             })
     return jsonify({"ok": False, "error": "No frame received"}), 400
 
@@ -212,7 +226,7 @@ def api_download_logs_json():
     mission_id = mission_state.get("mission_id")
     logs = storage.get_full_log(mission_id)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    filename = f"vigil-mission-log-{timestamp}.json"
+    filename = f"vyom-drishti-mission-log-{timestamp}.json"
 
     payload = json.dumps({
         "mission_id": mission_id,
@@ -233,7 +247,7 @@ def api_download_logs_csv():
     mission_id = mission_state.get("mission_id")
     csv_content = storage.get_timeline_csv(mission_id)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    filename = f"vigil-mission-log-{timestamp}.csv"
+    filename = f"vyom-drishti-mission-log-{timestamp}.csv"
 
     response = make_response(csv_content)
     response.headers["Content-Type"] = "text/csv"
@@ -377,7 +391,7 @@ def _status_label(status: str) -> str:
 
 if __name__ == "__main__":
     print("\n  +=========================================================+")
-    print("  |           VIGIL -- AI Mission Control Center            |")
+    print("  |        Vyom Drishti -- AI Mission Control Center        |")
     print("  +=========================================================+")
     print("  |   Local Server : http://localhost:5000                  |")
     print("  |   Architecture : YOLOv11 + MediaPipe + FSM + SocketIO   |")

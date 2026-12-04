@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vyom Drishti — Mission Control · Astramind</title>
-  <meta name="description" content="Vyom Drishti AI Mission Control Center dashboard for on-board autonomous payload inspection and activity recognition — SIH 2026, Team Astramind.">
+  <title>Vyom Drishti — Mission Control · Astra_Mind</title>
+  <meta name="description" content="Vyom Drishti AI Mission Control Center dashboard for on-board autonomous payload inspection and activity recognition — SIH 2026, Team Astra_Mind.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1222,7 +1222,7 @@
       <div class="topnav-logo">VD</div>
       <div class="topnav-text">
         <div class="topnav-title">Vyom Drishti</div>
-        <div class="topnav-subtitle">Mission Control · Astramind</div>
+        <div class="topnav-subtitle">Mission Control · Astra_Mind</div>
       </div>
     </div>
 
@@ -2277,7 +2277,7 @@
       } catch(e) {
         // Standby radar when disconnected
         const canvas = document.getElementById('canvas');
-        if (canvas && canvas.style.display !== 'none') {
+        if (!isBrowserCamActive && canvas && canvas.style.display !== 'none') {
           drawStandbyRadar();
         }
       }

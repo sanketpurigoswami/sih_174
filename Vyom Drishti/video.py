@@ -1,5 +1,5 @@
 """
-video.py — Universal Multi-Source Capture + MJPEG Stream Generator for VIGIL.
+video.py — Universal Multi-Source Capture + MJPEG Stream Generator for Vyom Drishti.
 
 Supports:
   1. ASUS GlideX SharedCam (Camera 1) via cv2.CAP_MSMF.
@@ -127,10 +127,10 @@ class VideoStream:
                 self._latest_raw_frame = frame.copy()
 
             backend_str = "MSMF" if backend == cv2.CAP_MSMF else "DSHOW"
-            print(f"[VIGIL video] Opened Camera {index} ({backend_str}) at {self.width}x{self.height}")
+            print(f"[Vyom Drishti video] Opened Camera {index} ({backend_str}) at {self.width}x{self.height}")
             return True
         except Exception as exc:
-            print(f"[VIGIL video] Error opening Camera {index}: {exc}")
+            print(f"[Vyom Drishti video] Error opening Camera {index}: {exc}")
             return False
 
     def _open_video_file(self, filepath: str) -> bool:
@@ -162,10 +162,10 @@ class VideoStream:
                 self.height, self.width = frame.shape[:2]
                 self._latest_raw_frame = frame.copy()
 
-            print(f"[VIGIL video] Opened Video File: {os.path.basename(filepath)} at {self.width}x{self.height}")
+            print(f"[Vyom Drishti video] Opened Video File: {os.path.basename(filepath)} at {self.width}x{self.height}")
             return True
         except Exception as exc:
-            print(f"[VIGIL video] Error opening video file {filepath}: {exc}")
+            print(f"[Vyom Drishti video] Error opening video file {filepath}: {exc}")
             return False
 
     # ── Background Reader Loop ───────────────────────────────────────────────
@@ -216,7 +216,7 @@ class VideoStream:
 
     def set_source(self, source_type: str, source_val: Any) -> Tuple[bool, str]:
         """Switch video source dynamically."""
-        print(f"[VIGIL video] Request to switch source: {source_type} -> {source_val}")
+        print(f"[Vyom Drishti video] Request to switch source: {source_type} -> {source_val}")
         if source_type == "camera":
             try:
                 cam_idx = int(source_val)
@@ -269,32 +269,48 @@ class VideoStream:
         cameras = []
 
         # Check Camera 1 (ASUS GlideX)
-        try:
-            c1 = cv2.VideoCapture(1, cv2.CAP_MSMF)
-            if c1.isOpened():
-                cameras.append({
-                    "id": 1,
-                    "name": "Camera 1 — ASUS GlideX SharedCam",
-                    "backend": "CAP_MSMF",
-                    "recommended": True
-                })
-                c1.release()
-        except Exception:
-            pass
+        if self.source_type == "camera" and self.source_val == 1 and self.cap is not None and self.cap.isOpened():
+            cameras.append({
+                "id": 1,
+                "name": "Camera 1 — ASUS GlideX SharedCam",
+                "backend": "CAP_MSMF",
+                "recommended": True
+            })
+        else:
+            try:
+                c1 = cv2.VideoCapture(1, cv2.CAP_MSMF)
+                if c1.isOpened():
+                    cameras.append({
+                        "id": 1,
+                        "name": "Camera 1 — ASUS GlideX SharedCam",
+                        "backend": "CAP_MSMF",
+                        "recommended": True
+                    })
+                    c1.release()
+            except Exception:
+                pass
 
         # Check Camera 0 (Webcam)
-        try:
-            c0 = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-            if c0.isOpened():
-                cameras.append({
-                    "id": 0,
-                    "name": "Camera 0 — Integrated / USB Webcam",
-                    "backend": "CAP_DSHOW",
-                    "recommended": False
-                })
-                c0.release()
-        except Exception:
-            pass
+        if self.source_type == "camera" and self.source_val == 0 and self.cap is not None and self.cap.isOpened():
+            cameras.append({
+                "id": 0,
+                "name": "Camera 0 — Integrated / USB Webcam",
+                "backend": "CAP_DSHOW",
+                "recommended": False
+            })
+        else:
+            try:
+                c0 = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+                if c0.isOpened():
+                    cameras.append({
+                        "id": 0,
+                        "name": "Camera 0 — Integrated / USB Webcam",
+                        "backend": "CAP_DSHOW",
+                        "recommended": False
+                    })
+                    c0.release()
+            except Exception:
+                pass
 
         # If no cameras found via probe, add default fallback options
         if not cameras:
@@ -397,7 +413,7 @@ class VideoStream:
         cv2.line(frame, (cx, cy - 180), (cx, cy + 180), (40, 40, 48), 1)
 
         # Header branding
-        cv2.putText(frame, "VIGIL // MISSION CONTROL", (cx - 145, cy - 100),
+        cv2.putText(frame, "VYOM DRISHTI // MISSION CONTROL", (cx - 190, cy - 100),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.75, (140, 124, 251), 2, cv2.LINE_AA)
         cv2.putText(frame, "AWAITING OPTICAL FEED", (cx - 110, cy + 15),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.65, (140, 142, 150), 2, cv2.LINE_AA)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,9 +22,10 @@ from live_action_fsm_ready import ActionDetector
 # CONFIGURATION
 # ============================================================
 
-MODEL_PATH = r"F:\sih\runs\detect\train\weights\best.pt"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "runs", "detect", "train", "weights", "best.pt")
 
-EVENT_LOG_PATH = r"F:\sih\experiment_protocol_log.jsonl"
+EVENT_LOG_PATH = os.path.join(BASE_DIR, "experiment_protocol_log.jsonl")
 
 CAMERA_INDEX = 1
 
@@ -32,7 +34,7 @@ CONFIDENCE = 0.35
 IOU = 0.45
 
 # MediaPipe Hand Landmarker
-HAND_MODEL_PATH = r"F:\sih\models\hand_landmarker.task"
+HAND_MODEL_PATH = os.path.join(BASE_DIR, "models", "hand_landmarker.task")
 HAND_MIN_DETECTION_CONFIDENCE = 0.5
 HAND_MIN_PRESENCE_CONFIDENCE = 0.5
 HAND_MIN_TRACKING_CONFIDENCE = 0.5

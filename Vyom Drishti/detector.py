@@ -1,5 +1,5 @@
 """
-detector.py — Continuous AI Detection & Mission Control FSM Engine for VIGIL.
+detector.py — Continuous AI Detection & Mission Control FSM Engine for Vyom Drishti.
 
 Integrates:
   1. YOLOv11 trained weights (runs/detect/train/weights/best.pt).
@@ -37,13 +37,13 @@ FALLBACK_MODEL_PATH = os.path.join(PROJECT_ROOT, "yolo11n.pt")
 HAND_MODEL_PATH = os.path.join(PROJECT_ROOT, "models", "hand_landmarker.task")
 
 # Detection tuning constants
-CONFIDENCE = 0.35
+CONFIDENCE = 0.45
 IOU = 0.45
-CONTACT_DISTANCE = 32.0
+CONTACT_DISTANCE = 36.0
 GRASP_FINGERS_REQUIRED = 3
 PLACE_OVERLAP_THRESHOLD = 0.20
 INSPECTION_DURATION_SECONDS = 5.0
-ACTION_CONFIRM_FRAMES = 4
+ACTION_CONFIRM_FRAMES = 3
 STEP_TIMEOUT_SECONDS = 180.0
 
 CLASS_NAMES = {
@@ -62,6 +62,15 @@ CLASS_NAMES = {
 OBJECT_IDS = {0, 1, 2, 7}
 PLACE_IDS = {3, 4, 5, 6, 7}
 HAND_ID = 9
+
+HAND_CONNECTIONS = (
+    (0, 1), (1, 2), (2, 3), (3, 4),
+    (0, 5), (5, 6), (6, 7), (7, 8),
+    (5, 9), (9, 10), (10, 11), (11, 12),
+    (9, 13), (13, 14), (14, 15), (15, 16),
+    (13, 17), (17, 18), (18, 19), (19, 20),
+    (0, 17),
+)
 
 # Color mapping for HUD drawing (BGR)
 COLOR_PALETTE = {
@@ -151,6 +160,7 @@ class Detector:
 
         # Lock
         self._lock = threading.Lock()
+        self._last_external_frame_ts: float = 0.0
 
         # Telemetry metrics
         self._telemetry_fps: float = 0.0
@@ -178,11 +188,11 @@ class Detector:
                 self.gpu_device_name = "CPU"
 
             path_to_use = MODEL_PATH if os.path.exists(MODEL_PATH) else FALLBACK_MODEL_PATH
-            print(f"[VIGIL detector] Loading YOLO model from {path_to_use} ({self.gpu_device_name})...")
+            print(f"[Vyom Drishti detector] Loading YOLO model from {path_to_use} ({self.gpu_device_name})...")
             self._yolo_model = YOLO(path_to_use)
-            print("[VIGIL detector] YOLO loaded successfully.")
+            print("[Vyom Drishti detector] YOLO loaded successfully.")
         except Exception as exc:
-            print(f"[VIGIL detector] Warning loading YOLO: {exc}")
+            print(f"[Vyom Drishti detector] Warning loading YOLO: {exc}")
             self._yolo_model = None
 
         # 2. Load MediaPipe Hand Landmarker
@@ -192,7 +202,7 @@ class Detector:
             from mediapipe.tasks.python import vision as mp_vision
 
             if os.path.exists(HAND_MODEL_PATH):
-                print(f"[VIGIL detector] Loading MediaPipe Hand Landmarker: {HAND_MODEL_PATH}...")
+                print(f"[Vyom Drishti detector] Loading MediaPipe Hand Landmarker: {HAND_MODEL_PATH}...")
                 base_options = mp_python.BaseOptions(model_asset_path=HAND_MODEL_PATH)
                 hand_options = mp_vision.HandLandmarkerOptions(
                     base_options=base_options,
@@ -203,12 +213,12 @@ class Detector:
                     min_tracking_confidence=0.45,
                 )
                 self._hand_detector = mp_vision.HandLandmarker.create_from_options(hand_options)
-                print("[VIGIL detector] MediaPipe Hand Landmarker loaded successfully.")
+                print("[Vyom Drishti detector] MediaPipe Hand Landmarker loaded successfully.")
             else:
-                print(f"[VIGIL detector] Warning: hand model not found at {HAND_MODEL_PATH}")
+                print(f"[Vyom Drishti detector] Warning: hand model not found at {HAND_MODEL_PATH}")
                 self._hand_detector = None
         except Exception as exc:
-            print(f"[VIGIL detector] Warning loading MediaPipe: {exc}")
+            print(f"[Vyom Drishti detector] Warning loading MediaPipe: {exc}")
             self._hand_detector = None
 
         self._models_loaded = True
@@ -224,6 +234,10 @@ class Detector:
         fps_frames = 0
 
         while self._worker_running:
+            if time.time() - self._last_external_frame_ts < 1.5:
+                time.sleep(0.05)
+                continue
+
             raw_frame = self.video.get_frame()
             if raw_frame is None or raw_frame.size == 0:
                 time.sleep(0.04)
@@ -232,15 +246,16 @@ class Detector:
             frame_start = time.time()
 
             # Process frame through YOLO + MediaPipe
-            analysis = self._analyze_frame(raw_frame)
+            with self._lock:
+                analysis = self._analyze_frame(raw_frame)
 
-            # Push annotated frame for live streaming
-            if analysis.get("annotated") is not None:
-                self.video.set_annotated_frame(analysis["annotated"])
+                # Push annotated frame for live streaming
+                if analysis.get("annotated") is not None:
+                    self.video.set_annotated_frame(analysis["annotated"])
 
-            # If mission is active, evaluate step progression
-            if self.running and self.current_experiment:
-                self._evaluate_mission_step(analysis)
+                # If mission is active, evaluate step progression
+                if self.running and self.current_experiment:
+                    self._evaluate_mission_step(analysis)
 
             # Measure inference FPS
             fps_frames += 1
@@ -262,6 +277,7 @@ class Detector:
     def process_external_frame(self, frame: np.ndarray) -> Dict[str, Any]:
         """Processes an incoming frame directly from client browser webcam."""
         with self._lock:
+            self._last_external_frame_ts = time.time()
             analysis = self._analyze_frame(frame)
             if analysis.get("annotated") is not None:
                 self.video.set_annotated_frame(analysis["annotated"])
@@ -282,6 +298,7 @@ class Detector:
         detections: List[Detection] = []
         hand_fingertips: List[Tuple[int, int]] = []
         hand_landmarks_list: List[Any] = []
+        hand_landmarks_px: List[List[List[int]]] = []
         yolo_hand_boxes: List[Tuple[int, int, int, int]] = []
 
         # 1. YOLO inference
@@ -315,7 +332,7 @@ class Detector:
                         if cid == HAND_ID:
                             yolo_hand_boxes.append(bbox)
             except Exception as exc:
-                print(f"[VIGIL detector] YOLO prediction error: {exc}")
+                print(f"[Vyom Drishti detector] YOLO prediction error: {exc}")
 
         # 2. MediaPipe Hand Landmark inference
         if self._hand_detector is not None:
@@ -335,11 +352,18 @@ class Detector:
                     fingertip_idx = (4, 8, 12, 16, 20)
                     for hand in res.hand_landmarks:
                         hand_landmarks_list.append(hand)
+                        pts = [[int(lm.x * w), int(lm.y * h)] for lm in hand]
+                        hand_landmarks_px.append(pts)
+                        if pts:
+                            xs = [p[0] for p in pts]
+                            ys = [p[1] for p in pts]
+                            if max(xs) > min(xs) and max(ys) > min(ys):
+                                yolo_hand_boxes.append((min(xs), min(ys), max(xs), max(ys)))
                         for idx in fingertip_idx:
                             lm = hand[idx]
                             hand_fingertips.append((int(lm.x * w), int(lm.y * h)))
             except Exception as exc:
-                print(f"[VIGIL detector] MediaPipe error: {exc}")
+                print(f"[Vyom Drishti detector] MediaPipe error: {exc}")
 
         # 3. Categorize detections
         obj_detections = [d for d in detections if d.class_id in OBJECT_IDS]
@@ -367,13 +391,16 @@ class Detector:
                         fingers_in_contact += 1
                         contact_lines.append((pt, (int(obj.center[0]), int(obj.center[1]))))
 
-                # Check YOLO hand/object bbox overlap
+                # Check hand/object bbox overlap (MediaPipe + YOLO hands)
+                obj_overlap = 0.0
                 for hbox in yolo_hand_boxes:
                     ov = box_overlap_ratio(obj.box, hbox)
+                    if ov > obj_overlap:
+                        obj_overlap = ov
                     if ov > max_overlap_ratio:
                         max_overlap_ratio = ov
 
-                if fingers_in_contact >= GRASP_FINGERS_REQUIRED:
+                if fingers_in_contact >= GRASP_FINGERS_REQUIRED or obj_overlap > 0.25:
                     grasp_active = True
                     grasped_obj_name = obj.name
                     current_obj_candidate = obj
@@ -382,7 +409,7 @@ class Detector:
                     prev = self._previous_centers.get(obj.class_id)
                     if prev:
                         movement = math.hypot(obj.center[0] - prev[0], obj.center[1] - prev[1])
-                        if movement > 12.0:
+                        if movement > 8.0:
                             primary_action = "MOVE"
                         else:
                             primary_action = "GRASP"
@@ -425,9 +452,13 @@ class Detector:
 
         return {
             "annotated": annotated,
+            "frame_width": w,
+            "frame_height": h,
             "detections": detections,
             "objects": obj_detections,
             "places": place_detections,
+            "hand_landmarks_px": hand_landmarks_px,
+            "contact_lines": [[[p1[0], p1[1]], [p2[0], p2[1]]] for p1, p2 in contact_lines],
             "action": primary_action,
             "current_object": current_obj_candidate.name if current_obj_candidate else None,
             "current_object_conf": current_obj_candidate.confidence if current_obj_candidate else 0.0,
@@ -479,7 +510,31 @@ class Detector:
             cv2.putText(out, label, (x1 + 5, y1 - 4),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0) if color == (30, 220, 240) else (255, 255, 255), 1, cv2.LINE_AA)
 
-        # Draw MediaPipe hand landmarks
+            # Center crosshair and (x, y) coordinates pill
+            cx, cy = int(det.center[0]), int(det.center[1])
+            cv2.drawMarker(out, (cx, cy), color, cv2.MARKER_CROSS, 10, 1, cv2.LINE_AA)
+            coord_label = f"({cx}, {cy})"
+            (cw, ch), _ = cv2.getTextSize(coord_label, cv2.FONT_HERSHEY_SIMPLEX, 0.38, 1)
+            cy_top = min(h - ch - 6, y2 + 2)
+            cv2.rectangle(out, (x1, cy_top), (x1 + cw + 8, cy_top + ch + 6), (12, 12, 16), -1)
+            cv2.putText(out, coord_label, (x1 + 4, cy_top + ch + 2),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.38, color, 1, cv2.LINE_AA)
+
+        # Draw MediaPipe 21-point hand skeleton & wrist coordinates
+        for hand in hand_landmarks_list:
+            pts = [(int(lm.x * w), int(lm.y * h)) for lm in hand]
+            for a, b in HAND_CONNECTIONS:
+                if a < len(pts) and b < len(pts):
+                    cv2.line(out, pts[a], pts[b], (167, 155, 252), 1, cv2.LINE_AA)
+            for idx, pt in enumerate(pts):
+                if idx not in (4, 8, 12, 16, 20):
+                    cv2.circle(out, pt, 2, (237, 237, 235), -1, cv2.LINE_AA)
+            if pts:
+                wx, wy = pts[0]
+                cv2.putText(out, f"W({wx},{wy})", (wx + 6, max(16, wy - 6)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.38, (167, 155, 252), 1, cv2.LINE_AA)
+
+        # Draw MediaPipe fingertips
         for pt in hand_fingertips:
             cv2.circle(out, pt, 5, (0, 240, 255), -1, cv2.LINE_AA)
             cv2.circle(out, pt, 7, (255, 255, 255), 1, cv2.LINE_AA)
@@ -493,7 +548,7 @@ class Detector:
         cv2.line(out, (0, 42), (w, 42), (40, 40, 50), 1)
 
         # Mission state badge
-        mission_text = f"MISSION: {self.current_experiment['name']}" if self.running and self.current_experiment else "VIGIL STANDBY"
+        mission_text = f"MISSION: {self.current_experiment['name']}" if self.running and self.current_experiment else "VYOM DRISHTI STANDBY"
         mission_color = (140, 124, 251) if self.running else (140, 142, 150)
         cv2.putText(out, mission_text.upper(), (16, 26),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.52, mission_color, 2, cv2.LINE_AA)
@@ -559,9 +614,8 @@ class Detector:
 
         # Object matching
         obj_matches = (
-            expected_obj in current_obj
-            or current_obj in expected_obj
-            or expected_obj == ""
+            expected_obj == ""
+            or (bool(current_obj) and (expected_obj in current_obj or current_obj in expected_obj))
         )
 
         step_fulfilled = False
@@ -599,19 +653,27 @@ class Detector:
                     self._timer_elapsed = 0.0
                     self._timer_active = False
 
-        # ── Step Category 2: PLACEMENT (Destination zone check) ──
+        # ── Step Category 2: PLACEMENT / RELEASE ──
         elif expected_act in ("PLACE", "RELEASE"):
-            surface_matches = (
-                target_surface in target_detected
-                or target_detected in target_surface
-                or target_surface == ""
-            )
-            if obj_matches and surface_matches and (action_observed in ("PLACED", "RELEASE") or not grasp_active):
-                self._confirm_counter += 1
-                if self._confirm_counter >= ACTION_CONFIRM_FRAMES:
-                    step_fulfilled = True
+            if target_surface == "":
+                # Pure hand-release step (no placement mat required)
+                if not grasp_active and (obj_matches or not current_obj):
+                    self._confirm_counter += 1
+                    if self._confirm_counter >= ACTION_CONFIRM_FRAMES:
+                        step_fulfilled = True
+                else:
+                    self._confirm_counter = max(0, self._confirm_counter - 1)
             else:
-                self._confirm_counter = max(0, self._confirm_counter - 1)
+                surface_matches = (
+                    bool(target_detected)
+                    and (target_surface in target_detected or target_detected in target_surface)
+                )
+                if obj_matches and surface_matches and (action_observed in ("PLACED", "RELEASE") or not grasp_active):
+                    self._confirm_counter += 1
+                    if self._confirm_counter >= ACTION_CONFIRM_FRAMES:
+                        step_fulfilled = True
+                else:
+                    self._confirm_counter = max(0, self._confirm_counter - 1)
 
         # ── Step Category 3: GRASP / PICKUP ──
         elif expected_act in ("GRASP", "PICK", "PICKUP", "GRAB"):
@@ -803,7 +865,7 @@ class Detector:
                 "label": steps[0]["label"],
             })
 
-        print(f"[VIGIL detector] Mission started: {experiment['name']} (ID: {self.mission_id})")
+        print(f"[Vyom Drishti detector] Mission started: {experiment['name']} (ID: {self.mission_id})")
         return True, self.mission_id
 
     def stop(self):
@@ -819,7 +881,7 @@ class Detector:
 
         self.storage.set_mission_state(status="idle")
         self.socketio.emit("system_status", {"status": "nominal", "label": "SYSTEM NOMINAL"})
-        print("[VIGIL detector] Mission stopped.")
+        print("[Vyom Drishti detector] Mission stopped.")
 
     def pass_step(self) -> Tuple[bool, str]:
         """Manual operator override to pass current step with success."""

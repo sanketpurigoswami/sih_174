@@ -1,10 +1,10 @@
 @echo off
 setlocal
-cd /d F:\sih\vigil
-title VIGIL Mission Control Center - SIH 2026
+cd /d "%~dp0Vyom Drishti"
+title Vyom Drishti Mission Control Center - SIH 2026
 echo =========================================================
-echo    VIGIL -- ON-BOARD AI MISSION CONTROL CENTER
-echo    SIH 2026 - PS26174 - Team Astramind
+echo    VYOM DRISHTI -- ON-BOARD AI MISSION CONTROL CENTER
+echo    SIH 2026 - PS26174 - Team Astra_Mind
 echo =========================================================
 echo.
 echo URL: http://localhost:5000/

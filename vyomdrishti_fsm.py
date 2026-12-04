@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import threading
 import time
 from collections import deque
@@ -22,9 +23,10 @@ from ultralytics import YOLO
 # + inspection sequence + GUI state.
 # Placement is intentionally disabled for this build.
 
-MODEL_PATH = r"F:\sih\runs\detect\train\weights\best.pt"
-HAND_MODEL_PATH = r"F:\sih\models\hand_landmarker.task"
-EVENT_LOG_PATH = r"F:\sih\experiment_protocol_log.jsonl"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "runs", "detect", "train", "weights", "best.pt")
+HAND_MODEL_PATH = os.path.join(BASE_DIR, "models", "hand_landmarker.task")
+EVENT_LOG_PATH = os.path.join(BASE_DIR, "experiment_protocol_log.jsonl")
 
 # Verified GlideX configuration.
 CAMERA_INDEX = 1

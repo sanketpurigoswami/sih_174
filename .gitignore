@@ -11,6 +11,7 @@ InstantHMR/.venv/
 InstantHMR/.scratch/
 InstantHMR/.git/
 InstantHMR/.git_backup/
+sih_test_mode/
 
 # Video artifacts (>50MB) and outputs
 *.mp4

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -13,12 +14,13 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from ultralytics import YOLO
 
-MODEL_PATH = r"F:\sih\runs\detect\train\weights\best.pt"
-HAND_MODEL_PATH = r"F:\sih\models\hand_landmarker.task"
-# VIDEO_INPUT_PATH = r"F:\sih\tester.mp4"
-# VIDEO_OUTPUT_PATH = r"F:\sih\annotated_output.mp4"
-STATE_LOG_PATH = r"F:\sih\object_states.txt"
-FSM_EVENT_LOG_PATH = r"F:\sih\cv_observed.jsonl"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "runs", "detect", "train", "weights", "best.pt")
+HAND_MODEL_PATH = os.path.join(BASE_DIR, "models", "hand_landmarker.task")
+# VIDEO_INPUT_PATH = os.path.join(BASE_DIR, "tester.mp4")
+# VIDEO_OUTPUT_PATH = os.path.join(BASE_DIR, "annotated_output.mp4")
+STATE_LOG_PATH = os.path.join(BASE_DIR, "object_states.txt")
+FSM_EVENT_LOG_PATH = os.path.join(BASE_DIR, "cv_observed.jsonl")
 CAMERA_INDEX = 1
 
 CONFIDENCE = 0.35

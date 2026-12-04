@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   VIGIL — Mission Control Center Frontend Application Logic
+   Vyom Drishti — Mission Control Center Frontend Application Logic
    ═══════════════════════════════════════════════════════════════════════════ */
 
 (function () {
@@ -18,6 +18,30 @@
   let currentSourceMode = "browser"; // "browser" or "server"
   let localMediaStream = null;
   let browserCaptureInterval = null;
+  let browserOverlayEnabled = true;
+
+  const HAND_CONNECTIONS = [
+    [0, 1], [1, 2], [2, 3], [3, 4],
+    [0, 5], [5, 6], [6, 7], [7, 8],
+    [5, 9], [9, 10], [10, 11], [11, 12],
+    [9, 13], [13, 14], [14, 15], [15, 16],
+    [13, 17], [17, 18], [18, 19], [19, 20],
+    [0, 17],
+  ];
+  const FINGERTIP_INDICES = new Set([4, 8, 12, 16, 20]);
+  const SURFACE_IDS = new Set([3, 4, 5, 6]);
+  const CLASS_COLORS = {
+    orange_circular_cap: "#FF8C14",
+    red_computer_mouse: "#F02828",
+    wireless_earbuds_case: "#64D2E6",
+    dark_blue_square: "#1446C8",
+    yellow_square: "#F0DC1E",
+    pink_square: "#F050B4",
+    green_square: "#50DC3C",
+    white_box: "#DCDCDC",
+    person: "#FB7C8C",
+    hand: "#3CA0F0",
+  };
 
   // ── DOM Element Cache ─────────────────────────────────────────────────────
   const $ = (sel) => document.querySelector(sel);
@@ -50,6 +74,7 @@
 
   // Camera elements
   const browserWebcamVideo = $("#browser-webcam-video");
+  const browserOverlayCanvas = $("#browser-overlay-canvas");
   const browserCaptureCanvas = $("#browser-capture-canvas");
   const videoFeedImg = $("#video-feed");
   const cameraPermBanner = $("#camera-perm-banner");
@@ -70,7 +95,7 @@
   const socket = io();
 
   socket.on("connect", () => {
-    console.log("[VIGIL] Socket.IO Telemetry Link Connected");
+    console.log("[Vyom Drishti] Socket.IO Telemetry Link Connected");
     syncMissionState();
   });
 
@@ -95,7 +120,7 @@
         }
         updateMissionUI();
       })
-      .catch((err) => console.warn("[VIGIL] Failed syncing mission state:", err));
+      .catch((err) => console.warn("[Vyom Drishti] Failed syncing mission state:", err));
   }
 
   // ── Real-Time Telemetry Stream Handler ────────────────────────────────────
@@ -223,6 +248,9 @@
         browserWebcamVideo.srcObject = localMediaStream;
         browserWebcamVideo.style.display = "block";
       }
+      if (browserOverlayCanvas) {
+        browserOverlayCanvas.style.display = browserOverlayEnabled ? "block" : "none";
+      }
       if (videoFeedImg) {
         videoFeedImg.style.display = "none";
       }
@@ -266,14 +294,190 @@
           body: formData,
         })
           .then((r) => r.json())
-          .then(() => {
+          .then((data) => {
             isSending = false;
+            if (data && data.ok) {
+              drawBrowserOverlay(data);
+            }
           })
           .catch(() => {
             isSending = false;
           });
       }, "image/jpeg", 0.72);
     }, 55);
+  }
+
+  function clearBrowserOverlay() {
+    if (!browserOverlayCanvas) return;
+    const ctx = browserOverlayCanvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, browserOverlayCanvas.width, browserOverlayCanvas.height);
+    }
+  }
+
+  function drawBrowserOverlay(data) {
+    if (!browserOverlayCanvas || currentSourceMode !== "browser") return;
+    const fw = data.frame_width || browserWebcamVideo?.videoWidth || 640;
+    const fh = data.frame_height || browserWebcamVideo?.videoHeight || 480;
+
+    if (browserOverlayCanvas.width !== fw || browserOverlayCanvas.height !== fh) {
+      browserOverlayCanvas.width = fw;
+      browserOverlayCanvas.height = fh;
+    }
+
+    const ctx = browserOverlayCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, fw, fh);
+
+    if (!browserOverlayEnabled) {
+      browserOverlayCanvas.style.display = "none";
+      return;
+    }
+    browserOverlayCanvas.style.display = "block";
+
+    // 1. Draw YOLO object & zone boxes + center crosshairs + (x, y) coordinates
+    const detections = Array.isArray(data.detections) ? data.detections : [];
+    for (const det of detections) {
+      const [x1, y1, x2, y2] = det.box || [0, 0, 0, 0];
+      const bw = Math.max(1, x2 - x1);
+      const bh = Math.max(1, y2 - y1);
+      const cx = det.center ? det.center[0] : Math.round((x1 + x2) / 2);
+      const cy = det.center ? det.center[1] : Math.round((y1 + y2) / 2);
+      const color = CLASS_COLORS[det.name] || "#B4B4B4";
+      const isSurface = SURFACE_IDS.has(det.class_id);
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = isSurface ? 2 : 2.5;
+      if (isSurface) ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x1, y1, bw, bh);
+      ctx.setLineDash([]);
+
+      // Top label pill
+      const cleanName = (det.name || "object").replace(/_/g, " ");
+      const label = `${cleanName} · ${Math.round(det.confidence || 0)}%`;
+      ctx.font = '600 12px "IBM Plex Sans", sans-serif';
+      const tw = ctx.measureText(label).width;
+      const pillY = Math.max(0, y1 - 20);
+      ctx.fillStyle = color;
+      ctx.fillRect(x1, pillY, tw + 10, 20);
+      ctx.fillStyle = det.name === "yellow_square" || det.name === "white_box" ? "#000000" : "#FFFFFF";
+      ctx.fillText(label, x1 + 5, pillY + 14);
+
+      // Center crosshair dot
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, cy);
+      ctx.lineTo(cx + 6, cy);
+      ctx.moveTo(cx, cy - 6);
+      ctx.lineTo(cx, cy + 6);
+      ctx.stroke();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bottom coordinate pill: (cx, cy) · wxh
+      const coordText = `(${cx}, ${cy}) · ${bw}×${bh}`;
+      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      const cw = ctx.measureText(coordText).width;
+      const cyTop = Math.min(fh - 18, y2 + 2);
+      ctx.fillStyle = "rgba(10, 10, 14, 0.82)";
+      ctx.fillRect(x1, cyTop, cw + 8, 17);
+      ctx.fillStyle = color;
+      ctx.fillText(coordText, x1 + 4, cyTop + 12);
+      ctx.restore();
+    }
+
+    // 2. Draw glowing hand-to-object contact mapping vectors + pixel distance
+    const contactLines = Array.isArray(data.contact_lines) ? data.contact_lines : [];
+    for (const pair of contactLines) {
+      if (!pair || pair.length < 2) continue;
+      const [p1, p2] = pair;
+      const dist = Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]));
+      const mx = Math.round((p1[0] + p2[0]) / 2);
+      const my = Math.round((p1[1] + p2[1]) / 2);
+
+      ctx.save();
+      ctx.strokeStyle = "#4ADE9A";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.stroke();
+
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      const dText = `${dist}px`;
+      const dw = ctx.measureText(dText).width;
+      ctx.fillStyle = "rgba(10, 10, 14, 0.85)";
+      ctx.fillRect(mx - dw / 2 - 4, my - 9, dw + 8, 16);
+      ctx.fillStyle = "#4ADE9A";
+      ctx.fillText(dText, mx - dw / 2, my + 3);
+      ctx.restore();
+    }
+
+    // 3. Draw MediaPipe 21-point hand skeleton & wrist / index tip coordinates
+    const hands = Array.isArray(data.hands) ? data.hands : [];
+    for (const handPts of hands) {
+      if (!Array.isArray(handPts) || handPts.length === 0) continue;
+
+      ctx.save();
+      ctx.strokeStyle = "#A79BFC";
+      ctx.lineWidth = 2;
+      for (const [a, b] of HAND_CONNECTIONS) {
+        if (a < handPts.length && b < handPts.length) {
+          ctx.beginPath();
+          ctx.moveTo(handPts[a][0], handPts[a][1]);
+          ctx.lineTo(handPts[b][0], handPts[b][1]);
+          ctx.stroke();
+        }
+      }
+
+      handPts.forEach((pt, idx) => {
+        const isTip = FINGERTIP_INDICES.has(idx);
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], isTip ? 5 : 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = isTip ? "#00F0FF" : "#EDEDEB";
+        ctx.fill();
+        if (isTip) {
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      });
+
+      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      if (handPts[0]) {
+        const [wx, wy] = handPts[0];
+        const wText = `W(${wx},${wy})`;
+        const ww = ctx.measureText(wText).width;
+        ctx.fillStyle = "rgba(10, 10, 14, 0.8)";
+        ctx.fillRect(wx + 4, Math.max(2, wy - 16), ww + 6, 15);
+        ctx.fillStyle = "#A79BFC";
+        ctx.fillText(wText, wx + 7, Math.max(13, wy - 4));
+      }
+      if (handPts[8]) {
+        const [ix, iy] = handPts[8];
+        const iText = `I(${ix},${iy})`;
+        const iw = ctx.measureText(iText).width;
+        ctx.fillStyle = "rgba(10, 10, 14, 0.8)";
+        ctx.fillRect(ix + 6, Math.max(2, iy - 16), iw + 6, 15);
+        ctx.fillStyle = "#00F0FF";
+        ctx.fillText(iText, ix + 9, Math.max(13, iy - 4));
+      }
+      ctx.restore();
+    }
+
+    // 4. Compact bottom HUD telemetry strip
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 10, 14, 0.78)";
+    ctx.fillRect(0, fh - 24, fw, 24);
+    ctx.fillStyle = "#EDEDEB";
+    ctx.font = '600 11px "IBM Plex Mono", monospace';
+    const hudText = `RES ${fw}x${fh}  |  ACTION: ${data.action || "IDLE"}  |  HANDS: ${data.hands_count || 0}  |  OVERLAP: ${Number(data.bbox_overlap || 0).toFixed(1)}%`;
+    ctx.fillText(hudText, 10, fh - 8);
+    ctx.restore();
   }
 
   function switchToServerSource(sourceType, sourceVal) {
@@ -291,6 +495,10 @@
 
     if (cameraPermBanner) cameraPermBanner.style.display = "none";
     if (browserWebcamVideo) browserWebcamVideo.style.display = "none";
+    if (browserOverlayCanvas) {
+      clearBrowserOverlay();
+      browserOverlayCanvas.style.display = "none";
+    }
     if (videoFeedImg) {
       videoFeedImg.src = "/video_feed?x=" + Date.now();
       videoFeedImg.style.display = "block";
@@ -371,7 +579,7 @@
         const stepCount = exp.steps ? exp.steps.length : 0;
         return `
           <div class="catalog-item ${isActive ? "active" : ""}"
-               data-phase-id="${exp.id}" onclick="VIGIL.selectPhase('${exp.id}')">
+               data-phase-id="${exp.id}" onclick="VYOM_DRISHTI.selectPhase('${exp.id}')">
             <div class="catalog-item-icon">${icon}</div>
             <div class="catalog-item-name">${escHtml(exp.name)}</div>
             <div class="catalog-item-tag">${stepCount} steps</div>
@@ -648,7 +856,7 @@
 
         videoSourceSelect.innerHTML = optionsHtml;
       })
-      .catch((err) => console.warn("[VIGIL] Error fetching cameras:", err));
+      .catch((err) => console.warn("[Vyom Drishti] Error fetching cameras:", err));
   }
 
   // Toggle Overlay
@@ -657,6 +865,15 @@
       fetch("/api/camera/toggle_overlay", { method: "POST" })
         .then((r) => r.json())
         .then((data) => {
+          browserOverlayEnabled = !!data.overlay_active;
+          if (browserOverlayCanvas) {
+            if (!browserOverlayEnabled) {
+              clearBrowserOverlay();
+              browserOverlayCanvas.style.display = "none";
+            } else if (currentSourceMode === "browser") {
+              browserOverlayCanvas.style.display = "block";
+            }
+          }
           btnToggleOverlay.classList.toggle("active", data.overlay_active);
           showToast(`AI HUD Overlay: ${data.overlay_active ? "ENABLED" : "DISABLED"}`, "success");
         });
@@ -668,11 +885,17 @@
     btnSnapshot.addEventListener("click", () => {
       const link = document.createElement("a");
       if (currentSourceMode === "browser" && browserCaptureCanvas) {
+        if (browserOverlayEnabled && browserOverlayCanvas && browserOverlayCanvas.width > 0) {
+          const capCtx = browserCaptureCanvas.getContext("2d");
+          if (capCtx) {
+            capCtx.drawImage(browserOverlayCanvas, 0, 0, browserCaptureCanvas.width, browserCaptureCanvas.height);
+          }
+        }
         link.href = browserCaptureCanvas.toDataURL("image/jpeg", 0.95);
       } else {
         link.href = "/snapshot?x=" + Date.now();
       }
-      link.download = `vigil-snapshot-${Date.now()}.jpg`;
+      link.download = `vyom-drishti-snapshot-${Date.now()}.jpg`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -694,11 +917,11 @@
   }
 
   // ── Voice Synthesizer ─────────────────────────────────────────────────────
-  const savedVoice = localStorage.getItem("vigil-voice-alerts");
+  const savedVoice = localStorage.getItem("vyom-drishti-voice-alerts");
   if (voiceToggleInput) {
     voiceToggleInput.checked = savedVoice === null ? true : savedVoice === "true";
     voiceToggleInput.addEventListener("change", () => {
-      localStorage.setItem("vigil-voice-alerts", voiceToggleInput.checked);
+      localStorage.setItem("vyom-drishti-voice-alerts", voiceToggleInput.checked);
     });
   }
 
@@ -742,7 +965,7 @@
         return `
           <div class="reorder-item" data-phase-id="${exp.id}"
                style="border-color:${isSel ? "rgba(140,124,251,0.6)" : "var(--panel-border)"}; cursor:pointer;"
-               onclick="VIGIL.selectPhase('${exp.id}')">
+               onclick="VYOM_DRISHTI.selectPhase('${exp.id}')">
             <span class="reorder-handle"><i class="ph ph-dots-six-vertical"></i></span>
             <span class="reorder-name">${escHtml(exp.name)}</span>
             <span class="reorder-steps">${exp.steps.length} steps</span>
@@ -832,7 +1055,7 @@
           },
           {
             name: "SQLite Persistence Engine",
-            detail: "WAL Mode · DB: vigil.db",
+            detail: "WAL Mode · DB: vyom_drishti.db",
             online: true,
           },
           {
@@ -1030,7 +1253,7 @@
   }
 
   // Global exposure for inline onclicks
-  window.VIGIL = { selectPhase };
+  window.VYOM_DRISHTI = { selectPhase };
 
   // ── Initialization ────────────────────────────────────────────────────────
   loadExperiments();

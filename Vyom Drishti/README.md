@@ -1,6 +1,6 @@
-# VIGIL — Mission Control Dashboard
+# Vyom Drishti — Mission Control Dashboard
 
-> **SIH 2026 · PS26174 · Team Astramind**
+> **SIH 2026 · PS26174 · Team Astra_Mind**
 >
 > Mission-control dashboard for an on-board AI Human Activity Recognition
 > system. Watches a fixed payload camera, tracks astronaut hand-object
@@ -34,7 +34,7 @@ Open **http://localhost:5000** in your browser.
 ## Project Structure
 
 ```
-vigil/
+Vyom Drishti/
 ├── app.py                # Flask + SocketIO server, all routes
 ├── detector.py           # Detection pipeline (swappable/stubbable)
 ├── video.py              # Webcam capture + MJPEG stream generator
@@ -46,7 +46,7 @@ vigil/
 │   └── index.html        # Single-page dashboard
 ├── data/
 │   ├── experiments.json  # Seed catalog (Phase 1–7)
-│   └── vigil.db          # SQLite database (auto-created on first run)
+│   └── vyom_drishti.db          # SQLite database (auto-created on first run)
 ├── requirements.txt
 └── README.md
 ```
@@ -67,7 +67,7 @@ progress on a timer so the UI is fully demonstrable without ML dependencies.
 
 2. **Place YOLOv8n weights:**
    ```
-   vigil/weights/yolov8n.pt
+   Vyom Drishti/weights/yolov8n.pt
    ```
    (Download from https://github.com/ultralytics/assets/releases)
 
@@ -134,7 +134,7 @@ Upload via the **+ Script** button in the Experiment Catalog, or
 
 ## Offline-First
 
-VIGIL runs fully offline once installed. The only external fetch is Google
+Vyom Drishti runs fully offline once installed. The only external fetch is Google
 Fonts (Fraunces, IBM Plex Sans, IBM Plex Mono) and the Socket.IO client
 CDN. To go fully air-gapped, download these assets and serve them from
 `/static/`.
@@ -143,4 +143,4 @@ CDN. To go fully air-gapped, download these assets and serve them from
 
 ## License
 
-Built for SIH 2026 · Team Astramind. Internal use.
+Built for SIH 2026 · Team Astra_Mind. Internal use.
